@@ -15,17 +15,19 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      - uses: android-actions/setup-android@v3
-
-      - run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Preparar Android SDK
+        run: |
+          sdkmanager --version
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - run: gradle --no-daemon :app:assembleDebug
+      - name: Compilar APK
+        run: gradle --no-daemon :app:assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
