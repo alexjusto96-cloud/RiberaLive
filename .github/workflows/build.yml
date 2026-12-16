@@ -19,8 +19,11 @@ jobs:
 
       - name: Preparar Android SDK
         run: |
-          sdkmanager --version
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          "$MANAGER" --version
+          "$MANAGER" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
