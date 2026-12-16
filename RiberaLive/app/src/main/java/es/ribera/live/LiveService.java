@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class LiveService extends Service {
     static final String START="es.ribera.live.START", STOP="es.ribera.live.STOP";
-    static volatile boolean running=false;
+    static volatile boolean running=false, usingLogos=true;
     static volatile String status="Preparado", detail="Conecta el Wi-Fi de la GA200", resolution="—";
     static volatile long frames=0, lost=0, sent=0;
     private static final String CHANNEL="live";
@@ -22,18 +22,18 @@ public final class LiveService extends Service {
     final class LocalBinder extends Binder { LiveService service(){return LiveService.this;} }
     private final LocalBinder binder=new LocalBinder();
     @Override public IBinder onBind(Intent intent){return binder;}
-    void setSurface(Surface s){surface=s;Session x=session;if(x!=null)x.preview.surface(s);}
+    void setSurface(Surface s){surface=s;Session x=session;if(x!=null){x.preview.surface(s);OverlayEncoder o=x.overlay;if(o!=null)o.surface(s);}}
     @Override public void onCreate(){super.onCreate();NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Emisión de vídeo",NotificationManager.IMPORTANCE_LOW));}
     @Override public int onStartCommand(Intent i,int flags,int id){
         if(i==null)return START_NOT_STICKY;
         if(STOP.equals(i.getAction())){if(session!=null)session.cancel();else stopSelf();return START_NOT_STICKY;}
         if(!START.equals(i.getAction())||session!=null)return START_NOT_STICKY;
         boolean broadcast=i.getBooleanExtra("broadcast",false), mic=broadcast&&i.getBooleanExtra("mic",false);
-        frames=lost=sent=0;resolution="—";status="Conectando";detail="Preparando la conexión";running=true;
+        usingLogos=i.getBooleanExtra("logos",true);frames=lost=sent=0;resolution="—";status="Conectando";detail="Preparando la conexión";running=true;
         try{
             int types=ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE|(mic?ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE:0);
             if(Build.VERSION.SDK_INT>=29)startForeground(1,notification(),types);else startForeground(1,notification());
-            Session x=new Session(broadcast,i.getBooleanExtra("tcp",false),mic,i.getStringExtra("endpoint"),i.getStringExtra("key"));
+            Session x=new Session(broadcast,i.getBooleanExtra("tcp",false),mic,usingLogos,i.getStringExtra("endpoint"),i.getStringExtra("key"));
             session=x;x.preview.surface(surface);new Thread(x,"RTSP GA200").start();
         }catch(Exception e){running=false;status="Error";detail="Android no permitió iniciar el servicio. Revisa los permisos.";stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
         return START_NOT_STICKY;
@@ -51,13 +51,13 @@ public final class LiveService extends Service {
         Packet(byte[] a,long t,boolean c){video=null;audio=a;time=t;config=c;}
     }
     private final class Session implements Runnable,RtspClient.Callback{
-        final boolean broadcast,tcp,mic;final String endpoint,key;final AtomicBoolean stopping=new AtomicBoolean();
+        final boolean broadcast,tcp,mic,logos;final String endpoint,key;final AtomicBoolean stopping=new AtomicBoolean();
         final Preview preview=new Preview();final ArrayBlockingQueue<Packet> queue=new ArrayBlockingQueue<>(180);
         volatile RtspClient rtsp;volatile RtmpPublisher publisher;volatile AudioEncoder audio;volatile NetworkRouter router;volatile String error;
-        Thread writer,audioThread;RtspClient.Config config;int[] size;long basePts=Long.MIN_VALUE,baseWall,previousPts=Long.MIN_VALUE;
-        Session(boolean b,boolean t,boolean m,String e,String k){broadcast=b;tcp=t;mic=m;endpoint=e;key=k;}
-        void fail(String why){if(stopping.compareAndSet(false,true)){error=why;RtspClient r=rtsp;if(r!=null)r.requestStop();RtmpPublisher p=publisher;if(p!=null)p.close();}}
-        void cancel(){if(stopping.compareAndSet(false,true)){update("Deteniendo","Cerrando la sesión de cámara");RtspClient r=rtsp;if(r!=null)r.requestStop();RtmpPublisher p=publisher;if(p!=null)p.close();NetworkRouter n=router;if(n!=null)n.close();}}
+        volatile OverlayEncoder overlay;Thread writer,audioThread,overlayThread;RtspClient.Config config;volatile byte[] outputSps,outputPps;int[] size;long basePts=Long.MIN_VALUE,baseWall,previousPts=Long.MIN_VALUE;
+        Session(boolean b,boolean t,boolean m,boolean l,String e,String k){broadcast=b;tcp=t;mic=m;logos=l;endpoint=e;key=k;}
+        void fail(String why){if(stopping.compareAndSet(false,true)){error=why;OverlayEncoder o=overlay;if(o!=null)o.stop();RtspClient r=rtsp;if(r!=null)r.requestStop();RtmpPublisher p=publisher;if(p!=null)p.close();}}
+        void cancel(){if(stopping.compareAndSet(false,true)){update("Deteniendo","Cerrando la sesión de cámara");OverlayEncoder o=overlay;if(o!=null)o.stop();RtspClient r=rtsp;if(r!=null)r.requestStop();RtmpPublisher p=publisher;if(p!=null)p.close();NetworkRouter n=router;if(n!=null)n.close();}}
         @Override public void run(){
             PowerManager.WakeLock wake=null;
             try{
@@ -72,25 +72,41 @@ public final class LiveService extends Service {
                 if(!stopping.get())rtsp.run();
             }catch(Exception e){if(!stopping.get())fail(e instanceof IOException&&e.getMessage()!=null?e.getMessage():"No se pudo completar la sesión.");}
             finally{
-                stopping.set(true);if(audio!=null)audio.stop();if(publisher!=null)publisher.close();if(router!=null)router.close();if(rtsp!=null)rtsp.close();preview.close();
+                stopping.set(true);if(audio!=null)audio.stop();if(publisher!=null)publisher.close();if(router!=null)router.close();if(rtsp!=null)rtsp.close();preview.close();if(overlay!=null)overlay.stop();if(overlayThread!=null){try{overlayThread.join(2000);}catch(InterruptedException ignored){Thread.currentThread().interrupt();}}
                 if(writer!=null)writer.interrupt();if(audioThread!=null)audioThread.interrupt();if(wake!=null&&wake.isHeld())wake.release();
                 main.post(()->{if(session==this){session=null;running=false;status=error==null?"Detenido":"Error";detail=error==null?"Sesión cerrada":error;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}});
             }
         }
         @Override public void configured(RtspClient.Config c)throws IOException{
             config=c;try{size=H264Sps.dimensions(c.sps);}catch(RuntimeException e){throw new IOException("No se pudo interpretar la resolución H.264");}
-            resolution=size[0]+" × "+size[1];preview.configure(c,size);update("Esperando imagen","H.264 recibido; esperando el primer fotograma clave");
+            resolution=size[0]+" × "+size[1];
+            if(logos){
+                update("Preparando logos","Configurando decodificador y codificador H.264 del móvil");
+                overlay=new OverlayEncoder(LiveService.this,c,size,new OverlayEncoder.Output(){
+                    public void config(byte[] s,byte[] p){outputSps=s;outputPps=p;}
+                    public void frame(RtpH264.Frame f){if(stopping.get())return;if(broadcast)transmit(f);else if(basePts==Long.MIN_VALUE){basePts=f.pts90k;update("Cámara conectada","Previsualización con los dos logos · sin emitir");}}
+                    public void failure(String reason){fail(reason);}
+                });overlay.surface(surface);overlayThread=new Thread(overlay,"Composición de logos");overlayThread.start();
+            }else{outputSps=c.sps;outputPps=c.pps;preview.configure(c,size);update("Esperando imagen","H.264 recibido; esperando el primer fotograma clave");}
         }
         @Override public void frame(RtpH264.Frame f){
             if(stopping.get())return;frames++;if(rtsp!=null)lost=rtsp.lost();
+            if(logos){OverlayEncoder o=overlay;if(o!=null&&!o.submit(f)&&!stopping.get())fail("El móvil no mantiene el ritmo de la composición con logos. Prueba el modo directo.");return;}
             if(frames==1&&!broadcast)update("Cámara conectada","Previsualización local · sin emitir");
-            if(broadcast){
-                if(basePts==Long.MIN_VALUE){if(!f.key)return;basePts=f.pts90k;baseWall=System.nanoTime();previousPts=f.pts90k;
-                    update("Conectando a YouTube","Abriendo la sesión RTMPS");
-                    offer(new Packet(f,0));writer=new Thread(this::publish,"RTMPS emisión");writer.start();
-                }else{if(f.pts90k<previousPts){fail("La cámara emite fotogramas reordenados, no compatibles con la salida directa.");return;}previousPts=f.pts90k;offer(new Packet(f,(f.pts90k-basePts)/90));}
-            }
+            if(broadcast)transmit(f);
             preview.frame(f);
+        }
+        void transmit(RtpH264.Frame f){
+            if(stopping.get())return;
+            if(basePts==Long.MIN_VALUE){
+                if(!f.key||outputSps==null||outputPps==null)return;
+                basePts=f.pts90k;baseWall=System.nanoTime();previousPts=f.pts90k;
+                update("Conectando a YouTube",logos?"Abriendo la sesión RTMPS con logos":"Abriendo la sesión RTMPS directa");
+                offer(new Packet(f,0));writer=new Thread(this::publish,"RTMPS emisión");writer.start();
+            }else{
+                if(f.pts90k<previousPts){fail("El vídeo presenta fotogramas reordenados, incompatibles con la temporización de esta versión.");return;}
+                previousPts=f.pts90k;offer(new Packet(f,(f.pts90k-basePts)/90));
+            }
         }
         void offer(Packet p){if(!stopping.get()&&!queue.offer(p))fail("La salida no mantiene el ritmo de la cámara. Revisa la cobertura móvil.");}
         void publish(){
@@ -98,9 +114,9 @@ public final class LiveService extends Service {
                 if(stopping.get())return;
                 RtmpPublisher p=new RtmpPublisher(router::internetSocket,this::fail);publisher=p;
                 if(stopping.get()){p.close();return;}
-                p.connect(endpoint.trim(),key.trim(),size[0],size[1],config.sps,config.pps);
+                p.connect(endpoint.trim(),key.trim(),size[0],size[1],outputSps,outputPps);
                 if(stopping.get())return;
-                update("Emitiendo","Señal aceptada por el servidor RTMP · verifica YouTube Studio");
+                update("Emitiendo",logos?"Señal con logos aceptada · verifica YouTube Studio":"Señal directa aceptada · verifica YouTube Studio");
                 audio=new AudioEncoder(mic,Math.max(0,(System.nanoTime()-baseWall)/1_000_000L),new AudioEncoder.Output(){
                     public void config(byte[] b){offer(new Packet(b,0,true));}
                     public void frame(byte[] b,long ms){offer(new Packet(b,ms,false));}

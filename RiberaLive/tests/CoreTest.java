@@ -15,6 +15,13 @@ public class CoreTest {
     check(config.payloadType==96&&config.track.endsWith("/track1"),"SDP");
     check(Arrays.equals(H264Sps.dimensions(config.sps),new int[]{640,360}),"GA200 resolution");
     byte[] avc=RtmpPublisher.avcConfig(config.sps,config.pps);check(avc[0]==0x17&&avc[5]==1,"AVC configuration");
+    List<byte[]> annex=AvcNal.units(new byte[]{0,0,0,1,0x67,1,0,0,1,0x68,2});
+    check(annex.size()==2&&(annex.get(0)[0]&31)==7&&(annex.get(1)[0]&31)==8,"Annex-B separation");
+    List<byte[]> length=AvcNal.units(new byte[]{0,0,0,2,0x65,7,0,0,0,2,0x41,8});
+    check(length.size()==2&&(length.get(0)[0]&31)==5,"AVCC length prefix");
+    List<byte[]> sets=AvcNal.config(Arrays.copyOfRange(avc,5,avc.length));
+    check(sets.size()==2&&Arrays.equals(sets.get(0),config.sps)&&Arrays.equals(sets.get(1),config.pps),"AVCC codec configuration");
+    System.out.println("OK: Annex-B, AVC longitud y SPS/PPS para codificador con logos.");
     List<RtpH264.Frame> frames=new ArrayList<>();RtpH264 p=new RtpH264(96,frames::add);
     feed(p,rtp(65534,0xfffffff0L,false,(byte)0x7c,(byte)0x85,(byte)11));
     feed(p,rtp(65535,0xfffffff0L,true,(byte)0x7c,(byte)0x45,(byte)22));

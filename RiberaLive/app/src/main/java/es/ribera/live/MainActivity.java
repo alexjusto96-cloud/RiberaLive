@@ -18,17 +18,20 @@ public final class MainActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private LiveService service;private boolean bound, pending, visible;
     private Surface surface;private SurfaceView view;
-    private TextView state,detail,metrics;private EditText endpoint,key;private Switch transport,microphone;private Button preview,start,stop;
+    private TextView state,detail,metrics;private EditText endpoint,key;private Switch transport,microphone,logos;private Button preview,start,stop;
     private final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName n,IBinder b){service=((LiveService.LocalBinder)b).service();service.setSurface(surface);}
         public void onServiceDisconnected(ComponentName n){service=null;}
     };
     private final Runnable refresh=new Runnable(){public void run(){state.setText(LiveService.status);detail.setText(LiveService.detail);metrics.setText(LiveService.resolution+"    ·    "+LiveService.frames+" fotogramas    ·    "+LiveService.lost+" RTP perdidos\n"+LiveService.sent+" fotogramas enviados");
-        if(LiveService.running)pending=false;boolean busy=LiveService.running||pending;preview.setEnabled(!busy);start.setEnabled(!busy);stop.setEnabled(busy);endpoint.setEnabled(!busy);key.setEnabled(!busy);microphone.setEnabled(!busy);transport.setEnabled(!busy);if(visible)handler.postDelayed(this,450);}};
+        if(LiveService.running)pending=false;boolean busy=LiveService.running||pending;preview.setEnabled(!busy);start.setEnabled(!busy);stop.setEnabled(busy);endpoint.setEnabled(!busy);key.setEnabled(!busy);microphone.setEnabled(!busy);transport.setEnabled(!busy);logos.setEnabled(!busy);if(LiveService.running&&logos.isChecked()!=LiveService.usingLogos)logos.setChecked(LiveService.usingLogos);if(visible)handler.postDelayed(this,450);}};
     @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(18),dp(18),dp(18),dp(28));scroll.addView(root);
-        TextView title=label("Ribera Live",30,FG);title.setTypeface(null,Typeface.BOLD);root.addView(title);
-        root.addView(label("Ribera en marcha · WOLFANG GA200",14,MUTED));space(root,16);
+        LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.HORIZONTAL);brand.setGravity(Gravity.CENTER_VERTICAL);brand.setBackground(shape(0xffffffff));brand.setPadding(dp(9),dp(8),dp(9),dp(8));
+        ImageView eventLogo=new ImageView(this);eventLogo.setImageResource(R.drawable.logo_ribera);eventLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);eventLogo.setContentDescription("Ribera en Marcha 2026");brand.addView(eventLogo,new LinearLayout.LayoutParams(0,dp(100),1));
+        ImageView schoolLogo=new ImageView(this);schoolLogo.setImageResource(R.drawable.logo_irc);schoolLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);schoolLogo.setContentDescription("Logotipo IRC");LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(dp(64),dp(64));logoParams.setMarginStart(dp(14));brand.addView(schoolLogo,logoParams);root.addView(brand,new LinearLayout.LayoutParams(-1,-2));space(root,8);
+        TextView title=label("Ribera Live",25,FG);title.setTypeface(null,Typeface.BOLD);root.addView(title);
+        root.addView(label("WOLFANG GA200 · retransmisión",14,MUTED));space(root,12);
         FrameLayout video=new FrameLayout(this){@Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);super.onMeasure(w,MeasureSpec.makeMeasureSpec(width*9/16,MeasureSpec.EXACTLY));}};video.setBackgroundColor(Color.BLACK);
         view=new SurfaceView(this);video.addView(view,new FrameLayout.LayoutParams(-1,-1));root.addView(video,new LinearLayout.LayoutParams(-1,-2));view.getHolder().addCallback(new SurfaceHolder.Callback(){
             public void surfaceCreated(SurfaceHolder h){surface=h.getSurface();if(service!=null)service.setSurface(surface);}
@@ -36,7 +39,7 @@ public final class MainActivity extends Activity {
             public void surfaceDestroyed(SurfaceHolder h){surface=null;if(service!=null)service.setSurface(null);}
         });space(root,12);
         LinearLayout info=panel(root);state=label("Preparado",21,TEAL);state.setTypeface(null,Typeface.BOLD);info.addView(state);detail=label("Conecta el Wi-Fi de la GA200",14,FG);info.addView(detail);space(info,8);metrics=label("—",13,MUTED);info.addView(metrics);
-        space(root,14);LinearLayout cam=panel(root);cam.addView(label("Conexión de cámara",18,FG));cam.addView(label("192.168.1.1 · RTSP H.264",13,MUTED));transport=new Switch(this);transport.setText("Usar RTP sobre TCP (alternativa)");transport.setTextColor(FG);cam.addView(transport);space(cam,8);preview=button("Ver cámara",TEAL,BG);cam.addView(preview);preview.setOnClickListener(v->launch(false));
+        space(root,14);LinearLayout cam=panel(root);cam.addView(label("Conexión de cámara",18,FG));cam.addView(label("192.168.1.1 · RTSP H.264",13,MUTED));transport=new Switch(this);transport.setText("Usar RTP sobre TCP (alternativa)");transport.setTextColor(FG);cam.addView(transport);logos=new Switch(this);logos.setText("Incrustar logos en el vídeo");logos.setTextColor(FG);logos.setChecked(true);cam.addView(logos);cam.addView(label("Activa la composición de Ribera en Marcha e IRC. Desactívala para usar el vídeo directo de la cámara.",13,MUTED));space(cam,8);preview=button("Ver cámara",TEAL,BG);cam.addView(preview);preview.setOnClickListener(v->launch(false));
         space(root,14);LinearLayout output=panel(root);output.addView(label("YouTube Live",18,FG));output.addView(label("Servidor RTMPS",13,MUTED));endpoint=field("rtmps://a.rtmps.youtube.com:443/live2",false);output.addView(endpoint);output.addView(label("Clave de emisión (YouTube Studio)",13,MUTED));key=field("",true);key.setHint("Introduce tu clave privada");key.setSaveEnabled(false);output.addView(key);
         microphone=new Switch(this);microphone.setText("Micrófono del móvil (opcional)");microphone.setTextColor(FG);output.addView(microphone);output.addView(label("Sin micrófono se envía audio silencioso. No se guarda ningún vídeo.",13,MUTED));space(output,8);
         start=button("Emitir a YouTube",0xffe63946,Color.WHITE);output.addView(start);start.setOnClickListener(v->confirmStream());
@@ -54,7 +57,7 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==11){if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)launch(true);else Toast.makeText(this,"Permiso denegado. Desactiva el micrófono para emitir.",Toast.LENGTH_LONG).show();}}
     private void launch(boolean broadcast){
         if(LiveService.running||pending)return;pending=true;
-        Intent i=new Intent(this,LiveService.class).setAction(LiveService.START).putExtra("broadcast",broadcast).putExtra("tcp",transport.isChecked()).putExtra("mic",microphone.isChecked()).putExtra("endpoint",endpoint.getText().toString().trim()).putExtra("key",broadcast?key.getText().toString().trim():"");
+        Intent i=new Intent(this,LiveService.class).setAction(LiveService.START).putExtra("broadcast",broadcast).putExtra("logos",logos.isChecked()).putExtra("tcp",transport.isChecked()).putExtra("mic",microphone.isChecked()).putExtra("endpoint",endpoint.getText().toString().trim()).putExtra("key",broadcast?key.getText().toString().trim():"");
         try{startForegroundService(i);}catch(Exception e){pending=false;Toast.makeText(this,"No se pudo iniciar el servicio",Toast.LENGTH_LONG).show();}
         handler.postDelayed(()->pending=false,2000);
     }

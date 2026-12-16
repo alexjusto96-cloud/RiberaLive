@@ -9,7 +9,7 @@ public final class RtpH264 {
     public interface Listener { void frame(Frame f); }
     public static final class Frame {
         public final long pts90k; public final List<byte[]> nals; public final boolean key;
-        Frame(long t,List<byte[]> n,boolean k){pts90k=t;nals=n;key=k;}
+        public Frame(long t,List<byte[]> n,boolean k){pts90k=t;nals=n;key=k;}
         public byte[] annexB(){ByteArrayOutputStream b=new ByteArrayOutputStream(); for(byte[] n:nals){b.write(0);b.write(0);b.write(0);b.write(1);b.write(n,0,n.length);}return b.toByteArray();}
     }
     private final Listener listener; private final int payloadType;
