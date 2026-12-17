@@ -1,0 +1,18 @@
+RIBERA LIVE 0.3 — PARCHE PARA EL REPOSITORIO EXISTENTE
+
+No sustituye el proyecto entero.
+1. Descomprime este ZIP.
+2. En GitHub entra a alexjusto96-cloud/RiberaLive, rama main, y abre la carpeta RiberaLive (la que contiene app y settings.gradle).
+3. Add file > Upload files. Arrastra la carpeta app contenida en este ZIP. Puedes subir también tests para conservar la prueba. No necesitas subir este documento.
+4. Commit changes. El workflow existente (que compila en RiberaLive) debe ejecutarse automáticamente. No cambies el workflow.
+5. Descarga el nuevo artefacto de la última ejecución. Aunque el workflow todavía pueda llamarlo RiberaLive-v0.2-debug, la APK tiene versionName 0.3.0 y versionCode 3.
+
+CAMBIOS
+- La clave y la dirección RTMPS se pueden editar durante la previsualización y una emisión (los cambios solo se aplicarán al iniciar la siguiente).
+- Mostrar/ocultar y borrar la clave; no se guarda en disco.
+- Si la vista previa recibe fotogramas, se habilita Emitir a YouTube. Al pulsarlo se solicita la red móvil sin reabrir el RTSP; se espera un nuevo fotograma clave.
+- No se permite iniciar dos sesiones RTSP o RTMP simultáneas. Después de detener o de un error se pueden reintentar.
+- La ruta de RTSP/RTMP y los logos de la 0.2 se conservan; el código de promoción de sesión es nuevo.
+
+PRUEBAS
+Pasaron pruebas Java de la política de controles (11 casos) y del núcleo SDP/RTP/RTSP simulado y AVC. No se ha compilado ni probado todavía esta revisión en Android/YouTube. La emisión directa de v0.2 se ha visto en YouTube Studio según la prueba del usuario.
