@@ -1,18 +1,43 @@
-RIBERA LIVE 0.3 — PARCHE PARA EL REPOSITORIO EXISTENTE
+RIBERA LIVE 0.4.0 — PARCHE DE RECONEXIÓN AUTOMÁTICA
 
-No sustituye el proyecto entero.
+INSTALACIÓN EN GITHUB
 1. Descomprime este ZIP.
-2. En GitHub entra a alexjusto96-cloud/RiberaLive, rama main, y abre la carpeta RiberaLive (la que contiene app y settings.gradle).
-3. Add file > Upload files. Arrastra la carpeta app contenida en este ZIP. Puedes subir también tests para conservar la prueba. No necesitas subir este documento.
-4. Commit changes. El workflow existente (que compila en RiberaLive) debe ejecutarse automáticamente. No cambies el workflow.
-5. Descarga el nuevo artefacto de la última ejecución. Aunque el workflow todavía pueda llamarlo RiberaLive-v0.2-debug, la APK tiene versionName 0.3.0 y versionCode 3.
+2. Entra en la carpeta INTERIOR RiberaLive del repositorio:
+   https://github.com/alexjusto96-cloud/RiberaLive/tree/main/RiberaLive
+   Debes ver allí app, tests, settings.gradle y build.gradle.
+3. Add file > Upload files. Arrastra la carpeta app extraída (también tests si quieres conservar las pruebas).
+   No subas el ZIP ni la carpeta que lo contiene. Los archivos del parche deben sustituir
+   los correspondientes dentro de RiberaLive/app/... No borres la carpeta app original.
+4. Commit changes. En Actions, espera que termine la nueva compilación.
+5. Descarga el APK de Artifacts en Summary. El nombre del artefacto puede continuar
+   siendo RiberaLive-v0.2-debug; el APK nuevo contiene la versión 0.4.0.
+   Si Android no permite actualizar por diferencia de firma, conserva primero el APK que
+   funcionaba. Desinstalar borra los ajustes de la aplicación.
+6. No cambies el workflow. Guarda una copia de la versión anterior como respaldo.
 
 CAMBIOS
-- La clave y la dirección RTMPS se pueden editar durante la previsualización y una emisión (los cambios solo se aplicarán al iniciar la siguiente).
-- Mostrar/ocultar y borrar la clave; no se guarda en disco.
-- Si la vista previa recibe fotogramas, se habilita Emitir a YouTube. Al pulsarlo se solicita la red móvil sin reabrir el RTSP; se espera un nuevo fotograma clave.
-- No se permite iniciar dos sesiones RTSP o RTMP simultáneas. Después de detener o de un error se pueden reintentar.
-- La ruta de RTSP/RTMP y los logos de la 0.2 se conservan; el código de promoción de sesión es nuevo.
+- Reconexión automática a YouTube por defecto, con interruptor para desactivarla.
+- Si se corta la red móvil o deja de avanzar el envío RTMPS, continúa la recepción
+  de la cámara por Wi-Fi y la previsualización, siempre que la cámara siga disponible.
+- Reintentos con espera progresiva (2, 4, 8, 15 s) durante aproximadamente 5 minutos.
+- La conexión recuperada empieza desde un fotograma clave y no envía vídeo antiguo.
+- Contador de reconexiones exitosas.
+- Conserva las opciones de transporte RTSP, logos, micrófono y la calidad anterior.
+- No intenta reiniciar automáticamente la GA200 si falla el propio enlace RTSP.
+- Si YouTube rechaza la publicación expresamente, interrumpe los intentos.
 
-PRUEBAS
-Pasaron pruebas Java de la política de controles (11 casos) y del núcleo SDP/RTP/RTSP simulado y AVC. No se ha compilado ni probado todavía esta revisión en Android/YouTube. La emisión directa de v0.2 se ha visto en YouTube Studio según la prueba del usuario.
+PRUEBA ANTES DE LA CARRERA
+Haz una emisión de prueba privada o no listada. Comprueba los logos y la señal en
+YouTube Studio. Con el Wi-Fi de la GA200 conectado, desactiva solo los datos móviles
+durante 10-20 segundos y vuelve a activarlos. No uses modo avión.
+Comprueba si la emisión vuelve y si aumenta el contador de reconexiones.
+Repite durante una prueba de 20-30 minutos. Si la emisión se ha dado por terminada
+en YouTube Studio, puede ser necesario iniciar otra; la app no puede impedirlo.
+Prueba también el botón Detener durante una reconexión.
+
+VERIFICACIÓN
+Han pasado las pruebas Java de RTSP/RTP, estado de controles, espera de reconexión
+y fotogramas clave, y una prueba local con FFmpeg en que se cortó la primera
+conexión RTMP y se enviaron 60 fotogramas H.264 válidos al segundo servidor.
+La compilación Android final mediante GitHub Actions y la reconexión real por
+4G/5G a YouTube Studio quedan por validar en el móvil.
